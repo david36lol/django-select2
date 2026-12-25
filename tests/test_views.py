@@ -113,3 +113,34 @@ class TestAutoResponseView:
         url = reverse("django_select2:auto-json")
         response = client.get(url, {"field_id": field_id, "term": artist.title})
         assert response.status_code == 404
+
+    def test_to_field_name_returns_field_value_and_validates(self, client, artists):
+        from django import forms
+
+        from tests.testapp.models import Artist, Groupie
+
+        artist = artists[0]
+
+        class GroupieForm(forms.ModelForm):
+            class Meta:
+                model = Groupie
+                fields = ("obsession",)
+                widgets = {
+                    "obsession": ModelSelect2Widget(search_fields=["title__icontains"])
+                }
+
+        form = GroupieForm(initial={"obsession": artist.title})
+        rendered = form.as_p()
+        assert f'value="{artist.title}"' in rendered
+        assert "selected" in rendered
+
+        field_id = form.fields["obsession"].widget.field_id
+        url = reverse("django_select2:auto-json")
+        response = client.get(url, {"field_id": field_id, "term": artist.title})
+        assert response.status_code == 200
+        data = json.loads(response.content.decode("utf-8"))
+        assert {"id": artist.title, "text": smart_str(artist)} in data["results"]
+
+        bound = GroupieForm(data={"obsession": artist.title})
+        assert bound.is_valid(), bound.errors
+        assert bound.cleaned_data["obsession"] == Artist.objects.get(title=artist.title)

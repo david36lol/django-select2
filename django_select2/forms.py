@@ -374,6 +374,8 @@ class ModelSelect2Mixin:
 
     max_results = 25
     """Maximal results returned by :class:`.AutoResponseView`."""
+    to_field_name = None
+    """Optional unique field name used as the option value instead of ``pk``."""
 
     @property
     def empty_label(self):
@@ -398,9 +400,20 @@ class ModelSelect2Mixin:
         self.queryset = kwargs.pop("queryset", self.queryset)
         self.search_fields = kwargs.pop("search_fields", self.search_fields)
         self.max_results = kwargs.pop("max_results", self.max_results)
+        self.to_field_name = kwargs.pop("to_field_name", self.to_field_name)
         defaults = {"data_view": "django_select2:auto-json"}
         defaults.update(kwargs)
         super().__init__(*args, **defaults)
+
+    def get_to_field_name(self):
+        """Return the field name used as the option value."""
+        if self.to_field_name:
+            return self.to_field_name
+        if isinstance(self.choices, ModelChoiceIterator):
+            field_to_field = getattr(self.choices.field, "to_field_name", None)
+            if field_to_field:
+                return field_to_field
+        return "pk"
 
     def set_to_cache(self):
         """
@@ -416,6 +429,7 @@ class ModelSelect2Mixin:
                 "cls": self.__class__,
                 "search_fields": tuple(self.search_fields),
                 "max_results": int(self.max_results),
+                "to_field_name": self.get_to_field_name(),
                 "url": str(self.get_url()),
                 "dependent_fields": dict(self.dependent_fields),
             },
@@ -572,7 +586,7 @@ class ModelSelect2Mixin:
                         'extra_data': obj.extra_data,
                     }
         """
-        return {"id": obj.pk, "text": self.label_from_instance(obj)}
+        return {"id": getattr(obj, self.get_to_field_name()), "text": self.label_from_instance(obj)}
 
 
 class ModelSelect2Widget(ModelSelect2Mixin, HeavySelect2Widget):
